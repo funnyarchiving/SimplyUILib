@@ -1,12 +1,12 @@
---[[ SimplyUI v1.0
-  local UI = loadstring(game:HttpGet(url))()
-  local ui = UI.new{ Theme = { accent = Color3.fromRGB(126,92,214) } }
-  local win = ui:Window{ Title = "Tool", Centered = true }
-  win:Header{ Text = "Settings" }
-   win:Slider{ Label = "Speed", Maximum = 5, Flag = "Speed" }
-  ui.Flags.Changed:Connect(function(n,v) print(n,v) end)
+--[[SimplyUI v1.0
 
- every widget method also works on the window and forwards to the active page
+   local UI = loadstring(game:HttpGet(url))()
+   local ui = UI.new{ Theme = { accent = Color3.fromRGB(126,92,214) } }
+   local win = ui:Window{ Title = "Tool", Centered = true }
+   win:Header{ Text = "Settings" }
+   win:Slider{ Label = "Speed", Maximum = 5, Flag = "Speed" }
+   ui.Flags.Changed:Connect(function(n,v) print(n,v) end)
+
 ]]
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
@@ -905,7 +905,10 @@ W.NumberInput = { D = { Value = 0, Minimum = nil, Maximum = nil, Step = 1, Callb
             rawset(me, "Value", v) b.Text = tostring(v) me:_emit(v) cal(p.Callback, v, me)
             return me
         end,
-        Step = function(me, dir) return me:Set((tonumber(rawget(me, "Value")) or 0) + (p.Step or 1) * dir) end,
+        Step = function(me, dir)
+            local inc = tonumber(p.Step) or 1
+            return me:Set((tonumber(rawget(me, "Value")) or 0) + inc * dir)
+        end,
         SetDisabled = function(me, d) b.TextEditable = d ~= true return me end,
     }, cs)
     local function stepper(txt2, order, dir)
@@ -926,10 +929,13 @@ end }
 local function sliderCore(c, p, kind)
     local th = c:Theme()
     local cs = {}
-    local mn, mx = p.Minimum or 0, p.Maximum or 100
-    local v = p.Value
+    local mn = tonumber(p.Minimum) or 0
+    local mx = tonumber(p.Maximum) or (mn + 100)
+    if mx <= mn then mx = mn + 1 end
+    local step = tonumber(p.Step)
+    local v = tonumber(p.Value)
     if v == nil then v = mn + (mx - mn) / 2 end
-    v = cl(rd(tonumber(v) or mn, p.Step), mn, mx)
+    v = cl(rd(v, step), mn, mx)
     local root = fr({ Name = "Slider", BackgroundTransparency = 1, Size = p.Size or UI2(1, 0, 0, 30), LayoutOrder = p.LayoutOrder, Parent = p.Parent })
     local out = tx({ BackgroundTransparency = 1, Text = "", FontFace = FB, TextSize = SZ.sm, TextXAlignment = TA.Right, Size = UI2(1, 0, 0, 13), Parent = root })
     c:Bind(out, { TextColor3 = "dim" })
@@ -945,7 +951,7 @@ local function sliderCore(c, p, kind)
     local hit = bt({ BackgroundTransparency = 1, Text = "", Size = UI2(1, 0, 0, 18), Position = UDim2.fromOffset(0, 14), Parent = root })
     local h = HN(hit, "Slider", { Value = v, Visible = true, Enabled = true }, {
         Set = function(me, nv, drag)
-            nv = cl(rd(tonumber(nv) or rawget(me, "Value"), p.Step), mn, mx)
+            nv = cl(rd(tonumber(nv) or tonumber(rawget(me, "Value")) or mn, step), mn, mx)
             if nv == rawget(me, "Value") and not drag then return me end
             rawset(me, "Value", nv)
             local ratio = mx > mn and (nv - mn) / (mx - mn) or 0
@@ -987,7 +993,9 @@ W.SliderFloat = { D = { Minimum = 0, Maximum = 1, Value = nil, Step = nil, Forma
 local function dragCore(c, p, float)
     local th = c:Theme()
     local cs = {}
-    local mn, mx = p.Minimum or 0, p.Maximum or (float and 1 or 100)
+    local mn = tonumber(p.Minimum) or 0
+    local mx = tonumber(p.Maximum) or (float and 1 or 100)
+    if mx <= mn then mx = mn + 1 end
     local v = cl(tonumber(p.Value) or mn, mn, mx)
     local fmt = p.Format or (float and "%.2f" or "%.0f")
     local h = fr({ Name = "Drag", BackgroundColor3 = th.panel, Size = p.Size or UI2(1, 0, 0, 26), LayoutOrder = p.LayoutOrder, Parent = p.Parent })
@@ -1037,9 +1045,12 @@ W.Progress = { D = { Minimum = 0, Maximum = 100, Value = 0, Text = nil }, B = fu
     crn(fill, RD.pill)
     local h = HN(root, "Progress", { Value = p.Value, Visible = true, Enabled = true }, {
         Set = function(me, v)
-            v = cl(tonumber(v) or 0, p.Minimum, p.Maximum)
+            local lo = tonumber(p.Minimum) or 0
+            local hi = tonumber(p.Maximum) or 100
+            if hi <= lo then hi = lo + 1 end
+            v = cl(tonumber(v) or lo, lo, hi)
             rawset(me, "Value", v)
-            local ratio = (v - p.Minimum) / math.max(1, p.Maximum - p.Minimum)
+            local ratio = (v - lo) / (hi - lo)
             ratio = cl(ratio, 0, 1)
             ap(fill, { Size = UDim2.fromScale(ratio, 1) }, true, 0.1)
             if cap then cap.Text = string.format("%.0f%%", ratio * 100) end
@@ -1435,9 +1446,17 @@ W.Table = { D = { MaxColumns = 3, RowBackground = false, RowBgTransparency = 0.8
     return h
 end }
 
-W.Grid = { D = { Columns = 3, Gap = 6 }, B = function(c, p)
+W.Grid = { D = { Columns = 3, Gap = 6, CellHeight = 26 }, B = function(c, p)
+    local cols = math.max(1, tonumber(p.Columns) or 3)
+    local gap = tonumber(p.Gap) or 6
+    local cellH = tonumber(p.CellHeight) or 26
     local root = fr({ Name = "Grid", BackgroundTransparency = 1, Size = UI2(1, 0, 0, 0), AutomaticSize = AS.Y, LayoutOrder = p.LayoutOrder, Parent = p.Parent })
-    local grid = mk("UIGridLayout", { Parent = root, SortOrder = E.SortOrder.LayoutOrder, CellPadding = UDim2.fromOffset(p.Gap, p.Gap), CellSize = UDim2.new(1 / p.Columns, -(p.Gap * (p.Columns - 1) / p.Columns), 0, 26), FillDirection = FD.Horizontal })
+    mk("UIGridLayout", {
+        Parent = root, SortOrder = E.SortOrder.LayoutOrder,
+        CellPadding = UDim2.fromOffset(gap, gap),
+        CellSize = UDim2.new(1 / cols, -(gap * (cols - 1) / cols), 0, cellH),
+        FillDirection = FD.Horizontal,
+    })
     return CN.new(root, c._ui, "grid")
 end }
 
@@ -1445,12 +1464,13 @@ end }
 
 W.Chart = { D = { Values = {}, Height = 90, Label = nil, Bars = true, Min = nil, Max = nil }, B = function(c, p)
     local th = c:Theme()
-    local root = fr({ Name = "Chart", BackgroundTransparency = 1, Size = UI2(1, 0, 0, p.Height + (p.Label and 16 or 0)), LayoutOrder = p.LayoutOrder, Parent = p.Parent })
+    local height = tonumber(p.Height) or 90
+    local root = fr({ Name = "Chart", BackgroundTransparency = 1, Size = UI2(1, 0, 0, height + (p.Label and 16 or 0)), LayoutOrder = p.LayoutOrder, Parent = p.Parent })
     if p.Label then
         local lb = tx({ BackgroundTransparency = 1, Text = tostring(p.Label), FontFace = FB, TextSize = SZ.sm, TextXAlignment = TA.Right, Size = UI2(1, 0, 0, 14), Parent = root })
         c:Bind(lb, { TextColor3 = "dim" })
     end
-    local plot = fr({ BackgroundColor3 = th.panel, BorderSizePixel = 0, Position = UDim2.fromOffset(0, p.Label and 18 or 0), Size = UI2(1, 0, 0, p.Height), Parent = root })
+    local plot = fr({ BackgroundColor3 = th.panel, BorderSizePixel = 0, Position = UDim2.fromOffset(0, p.Label and 18 or 0), Size = UI2(1, 0, 0, height), Parent = root })
     crn(plot, RD.sm)
     strk(plot, th.line, 1, 0.55)
     local bars = {}
@@ -1481,7 +1501,7 @@ W.Chart = { D = { Values = {}, Height = 90, Label = nil, Bars = true, Min = nil,
                 BackgroundColor3 = th.accent, BorderSizePixel = 0,
                 AnchorPoint = V2(0, 1),
                 Position = UDim2.fromOffset((i - 1) * (w + gap), 0) + UDim2.new(0, 0, 1, -4),
-                Size = UDim2.fromOffset(w, (p.Height - 8) * ratio),
+                Size = UDim2.fromOffset(w, math.max(1, (height - 8) * ratio)),
                 Parent = plot,
             })
             crn(bar, UD(0, 2))
@@ -1507,7 +1527,9 @@ W.PlotHistogram = W.Chart
 W.Console = { D = { Value = "", ReadOnly = false, AutoScroll = true, MaxLines = 200, LineNumbers = false, RichText = false, Height = 140 }, B = function(c, p)
     local th = c:Theme()
     local cs = {}
-    local sh = fr({ Name = "Console", BackgroundColor3 = th.panel, Size = p.Size or UI2(1, 0, 0, p.Height), LayoutOrder = p.LayoutOrder, Parent = p.Parent })
+    local height = tonumber(p.Height) or 140
+    local maxLines = tonumber(p.MaxLines) or 200
+    local sh = fr({ Name = "Console", BackgroundColor3 = th.panel, Size = p.Size or UI2(1, 0, 0, height), LayoutOrder = p.LayoutOrder, Parent = p.Parent })
     crn(sh, RD.sm)
     strk(sh, th.line, 1, 0.4)
     local numW = p.LineNumbers and 34 or 0
@@ -1542,7 +1564,7 @@ W.Console = { D = { Value = "", ReadOnly = false, AutoScroll = true, MaxLines = 
             lines = {}
             for ln in (v .. "\n"):gmatch("([^\n]*)\n") do
                 table.insert(lines, ln)
-                if #lines > p.MaxLines then table.remove(lines, 1) end
+                if #lines > maxLines then table.remove(lines, 1) end
             end
             lab.Text = table.concat(lines, "\n")
             if nums then
@@ -1635,7 +1657,8 @@ end
 W.CodeEditor = { D = { Value = "", Height = 200, LineNumbers = true, Editable = true, Callback = nil }, B = function(c, p)
     local th = c:Theme()
     local cs = {}
-    local sh = fr({ Name = "CodeEditor", BackgroundColor3 = th.panel, Size = p.Size or UI2(1, 0, 0, p.Height), LayoutOrder = p.LayoutOrder, Parent = p.Parent })
+    local height = tonumber(p.Height) or 200
+    local sh = fr({ Name = "CodeEditor", BackgroundColor3 = th.panel, Size = p.Size or UI2(1, 0, 0, height), LayoutOrder = p.LayoutOrder, Parent = p.Parent })
     crn(sh, RD.sm)
     strk(sh, th.line, 1, 0.4)
     local gutter = fr({ BackgroundColor3 = th.bg, BackgroundTransparency = 0.4, BorderSizePixel = 0, Size = UI2(0, 34, 1, 0), Parent = sh })
@@ -1712,7 +1735,8 @@ end }
 -- viewport
 
 W.Viewport = { D = { Model = nil, Height = 160, Rotate = false, Speed = 30 }, B = function(c, p)
-    local sh = fr({ Name = "Viewport", BackgroundColor3 = Color3.new(0, 0, 0), Size = p.Size or UI2(1, 0, 0, p.Height), LayoutOrder = p.LayoutOrder, Parent = p.Parent, ClipsDescendants = true })
+    local height = tonumber(p.Height) or 160
+    local sh = fr({ Name = "Viewport", BackgroundColor3 = Color3.new(0, 0, 0), Size = p.Size or UI2(1, 0, 0, height), LayoutOrder = p.LayoutOrder, Parent = p.Parent, ClipsDescendants = true })
     crn(sh, RD.sm)
     local vp = mk("ViewportFrame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Ambient = Color3.fromRGB(120, 120, 130), LightColor = Color3.new(1, 1, 1), Parent = sh })
     local cam = mk("Camera", { CFrame = CFrame.new(0, 0, -8), Parent = vp })
